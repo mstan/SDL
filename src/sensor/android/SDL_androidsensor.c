@@ -161,11 +161,17 @@ static void SDL_ANDROID_SensorUpdate(SDL_Sensor *sensor)
     ASensorEvent event;
     struct android_poll_source *source;
 
-    if (ALooper_pollOnce(0, NULL, &events, (void **)&source) == LOOPER_ID_USER) {
-        SDL_zero(event);
-        while (ASensorEventQueue_getEvents(sensor->hwdata->eventqueue, &event, 1) > 0) {
-            SDL_PrivateSensorUpdate(sensor, 0, event.data, SDL_arraysize(event.data));
-        }
+    /*
+     * Do not gate queue draining on ALooper_pollOnce() returning our exact
+     * identifier. Android loopers may report another ready source first; on
+     * some Samsung devices that leaves an enabled sensor queue accumulating
+     * thousands of unread events indefinitely. getEvents() is nonblocking, so
+     * it is both safe and necessary to drain this sensor's queue every update.
+     */
+    (void)ALooper_pollOnce(0, NULL, &events, (void **)&source);
+    SDL_zero(event);
+    while (ASensorEventQueue_getEvents(sensor->hwdata->eventqueue, &event, 1) > 0) {
+        SDL_PrivateSensorUpdate(sensor, 0, event.data, SDL_arraysize(event.data));
     }
 }
 
